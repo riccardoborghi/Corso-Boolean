@@ -5,6 +5,7 @@
     flex-wrap: wrap;
     gap: 24px;
     padding: 16px;
+    background-color: #EE8434;
 }
 
 .nav-link {
@@ -14,13 +15,14 @@
 }
 
 .nav-link.active {
-    color: #f97316;
+    color: #FF521B;
 }
 
 /* =============CARDS PRODOTTI ======================= */
 
 /* Contenitore flessibile che manda a capo le card quando non c'è spazio */
 .products-grid {
+
     display: flex;
     flex-wrap: wrap;
     gap: 16px;
@@ -32,6 +34,7 @@
     max-width: 250px;
     border: 1px solid #ddd;
     border-radius: 8px;
+    background-color: #EE8434;
     padding: 12px;
     display: flex;
     flex-direction: column;
@@ -62,7 +65,7 @@
 .product-link {
     display: inline-block;
     text-align: center;
-    background-color: #f97316;
+    background-color: #C95D63;
     color: white;
     text-decoration: none;
     padding: 8px 12px;
@@ -72,12 +75,12 @@
 }
 
 .product-link:hover {
-    background-color: #ea580c;
+    background-color: #717EC3;
 }
 
 /* ============= DETTAGLIO PRODOTTO ======================= */
 .product-detail {
-    max-width: 600px;
+    max-width: 400px;
     margin: 24px auto;
     display: flex;
     flex-direction: column;

@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
 function ProductsPage() {
-    // Stato per salvare l'array completo dei prodotti restituito dall'API
+    //  salvo l'array completo dei prodotti restituito dall'API
     const [products, setProducts] = useState([]);
-    // Stato per gestire il caricamento iniziale
+    // Stato booleano per gestire il caricamento iniziale
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        // Richiesta singola all'endpoint che restituisce tutti i prodotti
+        // La richiesta  restituisce tutti i prodotti
         fetch("https://fakestoreapi.com/products")
             .then((response) => response.json())
             .then((data) => {
@@ -30,11 +30,11 @@ function ProductsPage() {
                     {/* Itera su tutti gli elementi restituiti dall'API */}
                     {products.map((product) => (
                         <article key={product.id} className="product-card">
-                            <img src={product.image} alt={product.title} />
-                            <h2>{product.title}</h2>
-                            <p>{product.price} €</p>
                             <Link to={`/prodotti/${product.id}`} className="product-link">
-                                Vedi dettaglio
+                                <img src={product.image} alt={product.title} />
+                                <h2>{product.title}</h2>
+                                <p>{product.price} €</p>
+                                {/*                           Vedi dettaglio */}
                             </Link>
                         </article>
                     ))}
