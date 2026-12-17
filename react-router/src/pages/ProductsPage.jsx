@@ -34,7 +34,7 @@ function ProductsPage() {
                                 <img src={product.image} alt={product.title} />
                                 <h2>{product.title}</h2>
                                 <p>{product.price} €</p>
-                                {/*                           Vedi dettaglio */}
+                                Dettagli prodotto
                             </Link>
                         </article>
                     ))}

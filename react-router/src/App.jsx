@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route } from "react-router";
-import "./App.css";
+
 import Navbar from "./components/Navbar";
 import HomePage from "./pages/HomePage";
 import AboutPage from "./pages/AboutPage";

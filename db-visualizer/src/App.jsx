@@ -132,7 +132,7 @@ export default function App() {
         <section className="page-intro">
           <div>
             <p className="eyebrow">DATABASE / DB_UNIVERSITY</p>
-            <h1>La rete della conoscenza</h1>
+            <h1>UniBoolean Database</h1>
             <p className="intro-copy">
               Esplora dipartimenti, corsi e relazioni attraverso il database
               universitario.
