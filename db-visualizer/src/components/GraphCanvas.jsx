@@ -55,6 +55,98 @@ function makeLayout(nodes) {
   return positions;
 }
 
+function makeForceLayout(nodes, edges, fallbackPositions) {
+  const positions = new Map(
+    nodes.map((node) => [node.id, { ...fallbackPositions.get(node.id) }]),
+  );
+  const links = edges
+    .map((edge) => [getEndpointId(edge.source), getEndpointId(edge.target)])
+    .filter(([source, target]) => positions.has(source) && positions.has(target));
+
+  for (let iteration = 0; iteration < 36; iteration += 1) {
+    const movement = new Map(nodes.map((node) => [node.id, { x: 0, y: 0 }]));
+    for (let left = 0; left < nodes.length; left += 1) {
+      const a = positions.get(nodes[left].id);
+      for (let right = left + 1; right < nodes.length; right += 1) {
+        const b = positions.get(nodes[right].id);
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        const distanceSquared = Math.max(100, dx * dx + dy * dy);
+        const force = Math.min(1.2, 1800 / distanceSquared);
+        const offset = movement.get(nodes[left].id);
+        const otherOffset = movement.get(nodes[right].id);
+        offset.x += (dx / Math.sqrt(distanceSquared)) * force;
+        offset.y += (dy / Math.sqrt(distanceSquared)) * force;
+        otherOffset.x -= (dx / Math.sqrt(distanceSquared)) * force;
+        otherOffset.y -= (dy / Math.sqrt(distanceSquared)) * force;
+      }
+    }
+    for (const [sourceId, targetId] of links) {
+      const source = positions.get(sourceId);
+      const target = positions.get(targetId);
+      const dx = target.x - source.x;
+      const dy = target.y - source.y;
+      const distance = Math.max(1, Math.hypot(dx, dy));
+      const force = Math.min(0.7, (distance - 105) * 0.0015);
+      movement.get(sourceId).x += (dx / distance) * force;
+      movement.get(sourceId).y += (dy / distance) * force;
+      movement.get(targetId).x -= (dx / distance) * force;
+      movement.get(targetId).y -= (dy / distance) * force;
+    }
+    const cooling = 1 - iteration / 48;
+    for (const node of nodes) {
+      const position = positions.get(node.id);
+      const offset = movement.get(node.id);
+      position.x += Math.max(-7, Math.min(7, offset.x * cooling));
+      position.y += Math.max(-7, Math.min(7, offset.y * cooling));
+    }
+  }
+  return positions;
+}
+
+function getFocusIds(selection, edges, nodeIds) {
+  if (!selection) return new Set();
+  const selected = new Set();
+  if (selection.type === "node") selected.add(selection.item.id);
+  else {
+    selected.add(getEndpointId(selection.item.source));
+    selected.add(getEndpointId(selection.item.target));
+  }
+  const roots = new Set(selected);
+  for (const edge of edges) {
+    const source = getEndpointId(edge.source);
+    const target = getEndpointId(edge.target);
+    if (roots.has(source)) selected.add(target);
+    if (roots.has(target)) selected.add(source);
+  }
+  return new Set([...selected].filter((id) => nodeIds.has(id)));
+}
+
+function makeFocusLayout(nodes, basePositions, focusedIds) {
+  const targets = new Map();
+  const focusedNodes = nodes.filter((node) => focusedIds.has(node.id));
+  const radius = Math.max(0, Math.sqrt(focusedNodes.length) * 37);
+  focusedNodes.forEach((node, index) => {
+    const angle = (index / Math.max(1, focusedNodes.length)) * Math.PI * 2;
+    targets.set(node.id, {
+      x: Math.cos(angle) * radius,
+      y: Math.sin(angle) * radius,
+    });
+  });
+  nodes
+    .filter((node) => !focusedIds.has(node.id))
+    .forEach((node, index) => {
+      const origin = basePositions.get(node.id);
+      const angle = Math.atan2(origin.y, origin.x) || (index * 2.4) % (Math.PI * 2);
+      const distance = 520 + Math.hypot(origin.x, origin.y) * 0.18;
+      targets.set(node.id, {
+        x: Math.cos(angle) * distance,
+        y: Math.sin(angle) * distance,
+      });
+    });
+  return targets;
+}
+
 function pointToSegmentDistance(point, start, end) {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
@@ -189,6 +281,10 @@ export default function GraphCanvas({
   nodeTypeFilter = "",
   selection = null,
   onSelectionChange = () => {},
+  layoutMode = "columns",
+  edgeFilters = { types: ["foreignKey", "junction"], relations: null },
+  highlightSelection = true,
+  showLabels = true,
 }) {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
@@ -197,7 +293,33 @@ export default function GraphCanvas({
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [view, setView] = useState(viewRef.current);
   const [hovered, setHovered] = useState(null);
-  const positions = useMemo(() => makeLayout(graph.nodes), [graph.nodes]);
+  const columnPositions = useMemo(() => makeLayout(graph.nodes), [graph.nodes]);
+  const basePositions = useMemo(
+    () =>
+      layoutMode === "force"
+        ? makeForceLayout(graph.nodes, graph.edges, columnPositions)
+        : columnPositions,
+    [columnPositions, graph.edges, graph.nodes, layoutMode],
+  );
+  const visibleEdges = useMemo(() => {
+    const types = edgeFilters.types ?? ["foreignKey", "junction"];
+    const relationFilters = edgeFilters.relations;
+    return graph.edges.filter((edge) => {
+      const relationKey = `${edge.sourceTable}->${edge.targetTable}`;
+      return (
+        types.includes(edge.relationType) &&
+        (relationFilters === null || relationFilters.includes(relationKey))
+      );
+    });
+  }, [edgeFilters, graph.edges]);
+  const graphForHitTesting = useMemo(
+    () => ({ ...graph, edges: visibleEdges }),
+    [graph, visibleEdges],
+  );
+  const [animatedPositions, setAnimatedPositions] = useState(null);
+  const positions = animatedPositions ?? basePositions;
+  const positionsRef = useRef(positions);
+  positionsRef.current = positions;
   const graphKey = useMemo(
     () => graph.nodes.map((node) => node.id).join("|"),
     [graph.nodes],
@@ -206,11 +328,88 @@ export default function GraphCanvas({
     () => new Map(graph.nodes.map((node) => [node.id, node])),
     [graph.nodes],
   );
+  const focusedIds = useMemo(
+    () =>
+      getFocusIds(
+        selection,
+        visibleEdges,
+        new Set(graph.nodes.map((node) => node.id)),
+      ),
+    [graph.nodes, selection, visibleEdges],
+  );
+  const hasSelection = selection !== null && focusedIds.size > 0;
+  const focusActive =
+    hasSelection && (layoutMode === "focus" || highlightSelection);
+  const focusKey = [...focusedIds].sort().join("|");
 
   const updateView = useCallback((nextView) => {
     viewRef.current = nextView;
     setView(nextView);
   }, []);
+
+  useEffect(() => {
+    const targetPositions = focusActive
+      ? makeFocusLayout(graph.nodes, basePositions, focusedIds)
+      : basePositions;
+    const startPositions = positionsRef.current;
+    const startTime = performance.now();
+    let frameId;
+    const animate = (now) => {
+      const progress = Math.min(1, (now - startTime) / 420);
+      const eased = 1 - (1 - progress) ** 3;
+      const next = new Map();
+      for (const node of graph.nodes) {
+        const start = startPositions.get(node.id) ?? targetPositions.get(node.id);
+        const target = targetPositions.get(node.id) ?? start;
+        next.set(node.id, {
+          x: start.x + (target.x - start.x) * eased,
+          y: start.y + (target.y - start.y) * eased,
+        });
+      }
+      setAnimatedPositions(next);
+      if (progress < 1) frameId = requestAnimationFrame(animate);
+    };
+    frameId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frameId);
+  }, [basePositions, focusActive, focusedIds, graph.nodes]);
+
+  const previousFocusKeyRef = useRef("");
+  useEffect(() => {
+    if (focusActive && focusKey !== previousFocusKeyRef.current) {
+      const targetPositions = makeFocusLayout(
+        graph.nodes,
+        basePositions,
+        focusedIds,
+      );
+      const focusedPositions = [...focusedIds]
+        .map((id) => targetPositions.get(id))
+        .filter(Boolean);
+      const avgX =
+        focusedPositions.reduce((total, point) => total + point.x, 0) /
+        focusedPositions.length;
+      const avgY =
+        focusedPositions.reduce((total, point) => total + point.y, 0) /
+        focusedPositions.length;
+      const scale = Math.max(0.85, viewRef.current.scale);
+      updateView({
+        ...viewRef.current,
+        x: -avgX * scale,
+        y: -avgY * scale,
+        scale,
+      });
+    } else if (!focusActive && previousFocusKeyRef.current) {
+      updateView(fitView(basePositions, dimensions));
+    }
+    previousFocusKeyRef.current = focusActive ? focusKey : "";
+  }, [
+    basePositions,
+    dimensions,
+    focusActive,
+    focusKey,
+    focusedIds,
+    graph.nodes,
+    updateView,
+  ]);
 
   const fitToView = useCallback(() => {
     updateView(fitView(positions, dimensions));
@@ -235,9 +434,9 @@ export default function GraphCanvas({
   }, []);
 
   useEffect(() => {
-    updateView(fitView(positions, dimensions));
+    if (!focusActive) updateView(fitView(basePositions, dimensions));
     setHovered(null);
-  }, [dimensions, graphKey, positions, updateView]);
+  }, [basePositions, dimensions, focusActive, graphKey, updateView]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -284,11 +483,11 @@ export default function GraphCanvas({
 
     const selectedNodeId =
       selection?.type === "node" ? selection.item.id : null;
-    const selectedEdgeId =
-      selection?.type === "edge" ? selection.item.id : null;
+    const selectedEdgeId = selection?.type === "edge" ? selection.item.id : null;
     const hoveredNodeId = hovered?.type === "node" ? hovered.item.id : null;
     const hoveredEdgeId = hovered?.type === "edge" ? hovered.item.id : null;
     const filtering = Boolean(searchTerm || nodeTypeFilter);
+    const focusSelectionActive = focusActive && focusedIds.size > 0;
     const matchingNodeIds = new Set(
       graph.nodes
         .filter(
@@ -303,7 +502,7 @@ export default function GraphCanvas({
       tableNodeCounts.set(node.table, (tableNodeCounts.get(node.table) ?? 0) + 1);
     }
 
-    for (const edge of graph.edges) {
+    for (const edge of visibleEdges) {
       const sourceId = getEndpointId(edge.source);
       const targetId = getEndpointId(edge.target);
       const source = positions.get(sourceId);
@@ -314,7 +513,10 @@ export default function GraphCanvas({
         edge.id === selectedEdgeId || edge.id === hoveredEdgeId;
       const sourceMatches = matchingNodeIds.has(sourceId);
       const targetMatches = matchingNodeIds.has(targetId);
-      const alpha = !filtering
+      const connected = focusedIds.has(sourceId) && focusedIds.has(targetId);
+      const alpha = focusSelectionActive && !connected
+        ? 0.15
+        : !filtering
         ? edge.opacity
         : sourceMatches && targetMatches
           ? edge.opacity
@@ -344,7 +546,12 @@ export default function GraphCanvas({
       const highlighted = selected || node.id === hoveredNodeId;
       const matches = matchingNodeIds.has(node.id);
       context.save();
-      context.globalAlpha = filtering && !matches ? 0.18 : 1;
+      context.globalAlpha =
+        focusSelectionActive && !focusedIds.has(node.id)
+          ? 0.15
+          : filtering && !matches
+            ? 0.18
+            : 1;
       context.shadowColor = highlighted ? `${node.color}aa` : "transparent";
       context.shadowBlur = highlighted ? 18 / view.scale : 0;
       drawShape(context, node.shape, position.x, position.y, node.radius);
@@ -355,14 +562,15 @@ export default function GraphCanvas({
       context.strokeStyle = highlighted ? "#3d3326" : "rgba(34, 39, 38, 0.8)";
       context.stroke();
 
-      const showLabel =
+      const showNodeLabel =
         highlighted ||
-        (view.scale > 1.2 &&
-          (tableNodeCounts.get(node.table) < 70 || view.scale > 1.65)) ||
-        (view.scale > 0.72 &&
-          matches &&
-          (nodeTypeFilter === node.table || searchTerm));
-      if (showLabel) {
+        (showLabels &&
+          ((view.scale > 1.2 &&
+            (tableNodeCounts.get(node.table) < 70 || view.scale > 1.65)) ||
+            (view.scale > 0.72 &&
+              matches &&
+              (nodeTypeFilter === node.table || searchTerm))));
+      if (showNodeLabel) {
         context.globalAlpha = 1;
         context.font = `600 ${11 / view.scale}px Inter, system-ui, sans-serif`;
         context.textAlign = "left";
@@ -381,13 +589,17 @@ export default function GraphCanvas({
     context.restore();
   }, [
     dimensions,
+    focusActive,
+    focusedIds,
     graph,
     hovered,
     nodeTypeFilter,
     positions,
     searchTerm,
     selection,
+    showLabels,
     view,
+    visibleEdges,
   ]);
 
   function handlePointerDown(event) {
@@ -426,7 +638,7 @@ export default function GraphCanvas({
       canvas,
       dimensions,
       viewRef.current,
-      graph,
+      graphForHitTesting,
       positions,
     );
     if (!hit) {
@@ -459,7 +671,7 @@ export default function GraphCanvas({
             canvas,
             dimensions,
             viewRef.current,
-            graph,
+            graphForHitTesting,
             positions,
           )
         : null;

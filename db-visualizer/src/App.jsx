@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import FiltersBar from "./components/FiltersBar.jsx";
 import GraphCanvas from "./components/GraphCanvas.jsx";
 import NodeInspector from "./components/NodeInspector.jsx";
+import TopNavbar from "./components/TopNavbar.jsx";
 import { loadSqlDump } from "./data/sqlLoader.js";
 import { buildGraph } from "./graph/buildGraph.js";
 import {
@@ -36,6 +37,14 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState("");
   const [nodeTypeFilter, setNodeTypeFilter] = useState("");
   const [selection, setSelection] = useState(null);
+  const [layoutMode, setLayoutMode] = useState("columns");
+  const [edgeFilters, setEdgeFilters] = useState({
+    types: ["foreignKey", "junction"],
+    relations: null,
+  });
+  const [highlightSelection, setHighlightSelection] = useState(true);
+  const [showLabels, setShowLabels] = useState(true);
+  const [nodeLimit, setNodeLimit] = useState(250);
 
   useEffect(() => {
     let active = true;
@@ -66,18 +75,10 @@ export default function App() {
     if (!tables) return { graph: EMPTY_GRAPH, error: "" };
 
     try {
-      const hasAdditionalEntity = includedTables.some(
-        (tableName) =>
-          tables[tableName] &&
-          !GRAPH_LIMITS.defaultTables.includes(tableName) &&
-          !isJunctionTable(tables[tableName]),
-      );
       return {
         graph: buildGraph(tables, {
           includeTables: includedTables,
-          maxNodes: hasAdditionalEntity
-            ? GRAPH_LIMITS.maxNodes * 2
-            : GRAPH_LIMITS.maxNodes,
+          maxNodes: nodeLimit,
           maxEdges: GRAPH_LIMITS.maxEdges,
         }),
         error: "",
@@ -85,7 +86,7 @@ export default function App() {
     } catch (error) {
       return { graph: EMPTY_GRAPH, error: error.message };
     }
-  }, [includedTables, tables]);
+  }, [includedTables, nodeLimit, tables]);
 
   useEffect(() => {
     if (!selection) return;
@@ -171,6 +172,19 @@ export default function App() {
           </div>
         ) : (
           <>
+            <TopNavbar
+              edges={graphResult.graph.edges}
+              layoutMode={layoutMode}
+              onLayoutModeChange={setLayoutMode}
+              edgeFilters={edgeFilters}
+              onEdgeFiltersChange={setEdgeFilters}
+              highlightSelection={highlightSelection}
+              onHighlightSelectionChange={setHighlightSelection}
+              showLabels={showLabels}
+              onShowLabelsChange={setShowLabels}
+              nodeLimit={nodeLimit}
+              onNodeLimitChange={setNodeLimit}
+            />
             <FiltersBar
               tables={tables}
               includeTables={includedTables}
@@ -204,9 +218,7 @@ export default function App() {
                         <strong>{graphResult.graph.edges.length}</strong> archi
                       </span>
                       <span className="render-cap">
-                        limite {includedTables.includes("students")
-                          ? GRAPH_LIMITS.maxNodes * 2
-                          : GRAPH_LIMITS.maxNodes}
+                        limite {nodeLimit}
                       </span>
                     </div>
                   </div>
@@ -216,6 +228,10 @@ export default function App() {
                     nodeTypeFilter={nodeTypeFilter}
                     selection={selection}
                     onSelectionChange={setSelection}
+                    layoutMode={layoutMode}
+                    edgeFilters={edgeFilters}
+                    highlightSelection={highlightSelection}
+                    showLabels={showLabels}
                   />
                   <div className="graph-legend" aria-label="Legenda tipi di nodo">
                     {[

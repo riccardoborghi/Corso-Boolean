@@ -195,6 +195,87 @@ main {
   text-transform: uppercase;
 }
 
+.top-navbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  margin-bottom: 14px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(24, 30, 32, 0.9);
+}
+
+.top-navbar-control {
+  display: grid;
+  gap: 5px;
+  color: #b6b9b2;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.top-navbar-control select {
+  min-height: 31px;
+  padding: 0 24px 0 8px;
+  border: 1px solid rgba(226, 218, 198, 0.14);
+  border-radius: 4px;
+  background: #111719;
+  font-size: 10px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.top-navbar-filters {
+  min-width: 180px;
+  flex: 1 1 300px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.top-navbar-filters legend {
+  margin-bottom: 5px;
+  color: #b6b9b2;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.top-navbar-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 11px;
+}
+
+.top-navbar-options label,
+.top-navbar-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #c3c4bb;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.top-navbar-options label {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top-navbar-options input,
+.top-navbar-toggle input {
+  accent-color: var(--gold);
+}
+
+.top-navbar-limit {
+  min-width: 100px;
+}
+
 .filters-bar {
   display: flex;
   align-items: end;
